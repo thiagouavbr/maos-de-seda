@@ -1,0 +1,2 @@
+ALTER TABLE "products" ADD COLUMN "professional_id" integer;--> statement-breakpoint
+ALTER TABLE "products" ADD CONSTRAINT "products_professional_id_users_id_fk" FOREIGN KEY ("professional_id") REFERENCES "public"."users"("id") ON DELETE cascade ON UPDATE no action;

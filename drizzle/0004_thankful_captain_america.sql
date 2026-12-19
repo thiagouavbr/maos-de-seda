@@ -1,0 +1,1 @@
+ALTER TABLE "services" ADD COLUMN "is_package" boolean DEFAULT false NOT NULL;

@@ -1,0 +1,30 @@
+{
+  "name": "maos-de-seda",
+  "version": "0.1.0",
+  "description": "Nail, manicure, and pedicure appointment scheduling and organization app.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "node --watch src/server.js",
+    "start": "node src/server.js",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "node scripts/db-migrate.js",
+    "test": "node --test test/unit/**/*.test.js test/api/**/*.test.js",
+    "test:web": "npm --prefix web run test",
+    "test:e2e": "playwright test",
+    "build": "npm --prefix web run build"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.1",
+    "express": "^5.1.0",
+    "pg": "^8.16.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.3.15",
+    "@playwright/test": "^1.52.0",
+    "drizzle-kit": "^0.31.10"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
