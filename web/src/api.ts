@@ -123,6 +123,17 @@ export const api = {
     }),
   listProfessionals: () => request<{ professionals: User[] }>('/api/users/professionals'),
   listUsers: () => request<{ users: User[] }>('/api/users'),
+  createUser: (payload: {
+    name: string;
+    email: string;
+    phone?: string;
+    password: string;
+    role: User['role'];
+  }) =>
+    request<{ user: User }>('/api/users', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
   updateUserRole: (id: number, role: User['role']) =>
     request<{ user: User }>(`/api/users/${id}/role`, {
       method: 'PATCH',

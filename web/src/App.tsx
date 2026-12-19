@@ -267,6 +267,14 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [notes, setNotes] = useState('');
   const [bookError, setBookError] = useState<string | null>(null);
 
+  // Admin user form state
+  const [newUserName, setNewUserName] = useState('');
+  const [newUserEmail, setNewUserEmail] = useState('');
+  const [newUserPhone, setNewUserPhone] = useState('');
+  const [newUserPass, setNewUserPass] = useState('');
+  const [newUserRole, setNewUserRole] = useState<User['role']>('professional');
+  const [newUserError, setNewUserError] = useState<string | null>(null);
+
   // Service form state
   const [svcName, setSvcName] = useState('');
   const [svcDesc, setSvcDesc] = useState('');
@@ -355,7 +363,24 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
   const updateRoleMutation = useMutation({
     mutationFn: ({ id, role }: { id: number; role: User['role'] }) =>
       api.updateUserRole(id, role),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['users'] }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['professionals'] });
+    },
+  });
+
+  const createUserMutation = useMutation({
+    mutationFn: api.createUser,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['professionals'] });
+      setNewUserName('');
+      setNewUserEmail('');
+      setNewUserPhone('');
+      setNewUserPass('');
+      setNewUserError(null);
+    },
+    onError: (err: Error) => setNewUserError(err.message),
   });
 
   const createAvailabilityMutation = useMutation({
@@ -955,6 +980,58 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
         {tab === 'admin' && user.role === 'admin' && (
           <section className="panel">
             <h2>Administração de Usuários</h2>
+            <form
+              className="form inline-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setNewUserError(null);
+                createUserMutation.mutate({
+                  name: newUserName,
+                  email: newUserEmail,
+                  phone: newUserPhone || undefined,
+                  password: newUserPass,
+                  role: newUserRole,
+                });
+              }}
+            >
+              <input
+                type="text"
+                placeholder="Nome completo"
+                value={newUserName}
+                onChange={(e) => setNewUserName(e.target.value)}
+                required
+              />
+              <input
+                type="email"
+                placeholder="E-mail"
+                value={newUserEmail}
+                onChange={(e) => setNewUserEmail(e.target.value)}
+                required
+              />
+              <input
+                type="tel"
+                placeholder="WhatsApp / Telefone"
+                value={newUserPhone}
+                onChange={(e) => setNewUserPhone(e.target.value)}
+              />
+              <input
+                type="password"
+                placeholder="Senha (mín. 8)"
+                value={newUserPass}
+                onChange={(e) => setNewUserPass(e.target.value)}
+                minLength={8}
+                required
+              />
+              <select value={newUserRole} onChange={(e) => setNewUserRole(e.target.value as User['role'])}>
+                <option value="professional">Manicure / Profissional</option>
+                <option value="admin">Admin</option>
+                <option value="client">Cliente</option>
+              </select>
+              <button type="submit" className="primary" disabled={createUserMutation.isPending}>
+                Cadastrar Membro
+              </button>
+            </form>
+            {newUserError && <p className="error" role="alert">{newUserError}</p>}
             <div className="list">
               {usersData?.users.map((u) => (
                 <article key={u.id} className="list-item">

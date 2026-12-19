@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { asc, eq } from 'drizzle-orm';
 import { users } from '../db/schema.js';
+import { hashPassword } from '../services/auth.js';
 import { requireAuth, requireRole } from '../middleware/auth.js';
 
 function sanitizeUser(user) {
@@ -34,6 +35,43 @@ export function createUsersRouter(db) {
     try {
       const rows = await db.select().from(users).orderBy(asc(users.name));
       return res.status(200).json({ users: rows.map(sanitizeUser) });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  router.post('/', requireRole('admin'), async (req, res, next) => {
+    try {
+      const { name, email, phone, password, role } = req.body || {};
+      if (!name || typeof name !== 'string' || !name.trim()) {
+        return res.status(400).json({ error: 'Name is required' });
+      }
+      if (!email || typeof email !== 'string' || !email.includes('@')) {
+        return res.status(400).json({ error: 'Valid email is required' });
+      }
+      if (!password || typeof password !== 'string' || password.length < 8) {
+        return res.status(400).json({ error: 'Password must be at least 8 characters' });
+      }
+      const targetRole = ['admin', 'professional', 'client'].includes(role) ? role : 'professional';
+      const normalizedEmail = email.trim().toLowerCase();
+      const existing = await db.select({ id: users.id }).from(users).where(eq(users.email, normalizedEmail));
+      if (existing.length > 0) {
+        return res.status(409).json({ error: 'Email already registered' });
+      }
+
+      const passwordHash = await hashPassword(password);
+      const [created] = await db
+        .insert(users)
+        .values({
+          name: name.trim(),
+          email: normalizedEmail,
+          phone: typeof phone === 'string' && phone.trim() ? phone.trim() : null,
+          passwordHash,
+          role: targetRole,
+        })
+        .returning();
+
+      return res.status(201).json({ user: sanitizeUser(created) });
     } catch (err) {
       return next(err);
     }
