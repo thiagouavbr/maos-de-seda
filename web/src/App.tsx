@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, Appointment, User } from './api';
+import { api, Appointment, AvailabilityRule, User } from './api';
 
 const STATUS_LABELS: Record<Appointment['status'], string> = {
   pending: 'Pendente',
@@ -31,6 +31,83 @@ function buildWhatsAppUrl(appt: Appointment, isStaff: boolean) {
   }
   const phone = digits.startsWith('55') ? digits : `55${digits}`;
   return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
+}
+
+function isDayAvailable(dateStr: string, dow: number, rules: AvailabilityRule[]): boolean {
+  if (rules.length === 0) return true;
+  const dateRules = rules.filter((r) => r.specificDate === dateStr);
+  const applicable =
+    dateRules.length > 0 ? dateRules : rules.filter((r) => r.dayOfWeek === dow && !r.specificDate);
+  return applicable.some((r) => r.isAvailable);
+}
+
+function MonthCalendar({
+  rules,
+  selectedDate,
+  onSelectDate,
+}: {
+  rules: AvailabilityRule[];
+  selectedDate: string;
+  onSelectDate: (dateStr: string) => void;
+}) {
+  const [cursor, setCursor] = useState(() => {
+    const now = new Date();
+    return new Date(now.getFullYear(), now.getMonth(), 1);
+  });
+
+  const year = cursor.getFullYear();
+  const month = cursor.getMonth();
+  const firstDow = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const monthLabel = cursor.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+
+  const cells: Array<{ day: number; dateStr: string; available: boolean } | null> = [];
+  for (let i = 0; i < firstDow; i++) cells.push(null);
+  for (let d = 1; d <= daysInMonth; d++) {
+    const mm = String(month + 1).padStart(2, '0');
+    const dd = String(d).padStart(2, '0');
+    const dateStr = `${year}-${mm}-${dd}`;
+    const dow = new Date(year, month, d).getDay();
+    cells.push({ day: d, dateStr, available: isDayAvailable(dateStr, dow, rules) });
+  }
+
+  return (
+    <div className="calendar-box">
+      <div className="calendar-header">
+        <button type="button" onClick={() => setCursor(new Date(year, month - 1, 1))}>
+          ‹
+        </button>
+        <strong style={{ textTransform: 'capitalize' }}>{monthLabel}</strong>
+        <button type="button" onClick={() => setCursor(new Date(year, month + 1, 1))}>
+          ›
+        </button>
+      </div>
+      <div className="calendar-grid">
+        {['D', 'S', 'T', 'Q', 'Q', 'S', 'S'].map((w, i) => (
+          <div key={i} className="calendar-weekday">
+            {w}
+          </div>
+        ))}
+        {cells.map((cell, idx) =>
+          cell ? (
+            <button
+              key={cell.dateStr}
+              type="button"
+              disabled={!cell.available}
+              onClick={() => onSelectDate(cell.dateStr)}
+              className={`calendar-day ${cell.available ? 'cal-available' : 'cal-unavailable'} ${
+                selectedDate === cell.dateStr ? 'cal-selected' : ''
+              }`}
+            >
+              {cell.day}
+            </button>
+          ) : (
+            <div key={`empty-${idx}`} />
+          )
+        )}
+      </div>
+    </div>
+  );
 }
 
 function AuthScreen({ onSuccess }: { onSuccess: (user: User) => void }) {
@@ -223,6 +300,12 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
     queryKey: ['availability', availProfId],
     queryFn: () => api.listAvailability(Number(availProfId)),
     enabled: isStaff,
+  });
+
+  const { data: bookAvailabilityData } = useQuery({
+    queryKey: ['availability', 'book', professionalId],
+    queryFn: () => api.listAvailability(Number(professionalId)),
+    enabled: Boolean(professionalId),
   });
 
   const { data: productsData } = useQuery({
@@ -472,6 +555,22 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
                     ))}
                 </select>
               </label>
+
+              {professionalId && (
+                <div>
+                  <span style={{ fontSize: '0.875rem', fontWeight: 500 }}>
+                    Calendário de disponibilidade (verde = disponível, vermelho = indisponível)
+                  </span>
+                  <MonthCalendar
+                    rules={bookAvailabilityData?.rules || []}
+                    selectedDate={startsAt.slice(0, 10)}
+                    onSelectDate={(dateStr) => {
+                      const timePart = startsAt.slice(11, 16) || '09:00';
+                      setStartsAt(`${dateStr}T${timePart}`);
+                    }}
+                  />
+                </div>
+              )}
 
               <label>
                 Data e horário
