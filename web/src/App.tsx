@@ -443,7 +443,7 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
         {tab === 'agenda' && (
           <section className="panel">
             <h2>Agendamentos</h2>
-            {isStaff && (
+            {user.role === 'professional' && (
               <div className="link-box">
                 <div>
                   <strong>Seu link direto de agendamento:</strong>{' '}
@@ -455,6 +455,24 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
                 >
                   Copiar link
                 </button>
+              </div>
+            )}
+            {user.role === 'admin' && (profsData?.professionals || []).length > 0 && (
+              <div className="list" style={{ marginBottom: '1rem' }}>
+                {profsData?.professionals.map((p) => (
+                  <div key={p.id} className="link-box" style={{ marginBottom: 0 }}>
+                    <div>
+                      <strong>Link de {p.name}:</strong>{' '}
+                      <code>{`${window.location.origin}/?pro=${p.id}`}</code>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/?pro=${p.id}`)}
+                    >
+                      Copiar link
+                    </button>
+                  </div>
+                ))}
               </div>
             )}
             {(apptsData?.appointments || []).length === 0 ? (
