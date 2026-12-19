@@ -383,6 +383,14 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
     onError: (err: Error) => setNewUserError(err.message),
   });
 
+  const deleteUserMutation = useMutation({
+    mutationFn: api.deleteUser,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['professionals'] });
+    },
+  });
+
   const createAvailabilityMutation = useMutation({
     mutationFn: api.createAvailability,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['availability'] }),
@@ -1038,16 +1046,27 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
                   <div>
                     <strong>{u.name}</strong> ({u.email})
                   </div>
-                  <select
-                    value={u.role}
-                    onChange={(e) =>
-                      updateRoleMutation.mutate({ id: u.id, role: e.target.value as User['role'] })
-                    }
-                  >
-                    <option value="client">Cliente</option>
-                    <option value="professional">Manicure / Profissional</option>
-                    <option value="admin">Admin</option>
-                  </select>
+                  <div className="actions">
+                    <select
+                      value={u.role}
+                      onChange={(e) =>
+                        updateRoleMutation.mutate({ id: u.id, role: e.target.value as User['role'] })
+                      }
+                    >
+                      <option value="client">Cliente</option>
+                      <option value="professional">Manicure / Profissional</option>
+                      <option value="admin">Admin</option>
+                    </select>
+                    {u.id !== user.id && (
+                      <button
+                        type="button"
+                        onClick={() => deleteUserMutation.mutate(u.id)}
+                        disabled={deleteUserMutation.isPending}
+                      >
+                        Remover
+                      </button>
+                    )}
+                  </div>
                 </article>
               ))}
             </div>

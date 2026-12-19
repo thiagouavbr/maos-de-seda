@@ -98,5 +98,24 @@ export function createUsersRouter(db) {
     }
   });
 
+  router.delete('/:id', requireRole('admin'), async (req, res, next) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ error: 'Invalid user id' });
+      }
+      if (id === req.user.id) {
+        return res.status(400).json({ error: 'Cannot delete your own admin account' });
+      }
+      const [deleted] = await db.delete(users).where(eq(users.id, id)).returning();
+      if (!deleted) {
+        return res.status(404).json({ error: 'User not found' });
+      }
+      return res.status(200).json({ ok: true });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   return router;
 }

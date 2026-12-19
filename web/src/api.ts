@@ -139,6 +139,11 @@ export const api = {
       method: 'PATCH',
       body: JSON.stringify({ role }),
     }),
+  deleteUser: (id: number) =>
+    request<{ ok: boolean }>(`/api/users/${id}`, {
+      method: 'DELETE',
+      body: JSON.stringify({}),
+    }),
   listAppointments: () => request<{ appointments: Appointment[] }>('/api/appointments'),
   createAppointment: (payload: {
     serviceId: number;
