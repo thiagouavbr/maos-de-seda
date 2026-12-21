@@ -10,9 +10,23 @@ function sanitizeUser(user) {
     name: user.name,
     email: user.email,
     phone: user.phone,
+    slug: user.slug,
     role: user.role,
     createdAt: user.createdAt,
   };
+}
+
+function normalizeSlug(raw) {
+  if (raw === undefined || raw === null || String(raw).trim() === '') {
+    return null;
+  }
+  return String(raw)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
 }
 
 function validateBrPhone(phone) {
@@ -90,13 +104,23 @@ export function createUsersRouter(db) {
 
   router.patch('/me', requireAuth, async (req, res, next) => {
     try {
-      const { name, phone } = req.body || {};
+      const { name, phone, slug } = req.body || {};
       const updates = {};
       if (typeof name === 'string' && name.trim()) updates.name = name.trim();
       if (phone !== undefined) {
         const checked = validateBrPhone(phone);
         if (!checked.valid) return res.status(400).json({ error: checked.error });
         updates.phone = checked.value;
+      }
+      if (slug !== undefined) {
+        const cleanSlug = normalizeSlug(slug);
+        if (cleanSlug) {
+          const taken = await db.select({ id: users.id }).from(users).where(eq(users.slug, cleanSlug));
+          if (taken.length > 0 && taken[0].id !== req.user.id) {
+            return res.status(409).json({ error: 'Este link já está em uso por outra profissional.' });
+          }
+        }
+        updates.slug = cleanSlug;
       }
       if (Object.keys(updates).length === 0) {
         return res.status(400).json({ error: 'Nothing to update' });
@@ -117,13 +141,23 @@ export function createUsersRouter(db) {
       if (!Number.isInteger(id) || id <= 0) {
         return res.status(400).json({ error: 'Invalid user id' });
       }
-      const { name, phone } = req.body || {};
+      const { name, phone, slug } = req.body || {};
       const updates = {};
       if (typeof name === 'string' && name.trim()) updates.name = name.trim();
       if (phone !== undefined) {
         const checked = validateBrPhone(phone);
         if (!checked.valid) return res.status(400).json({ error: checked.error });
         updates.phone = checked.value;
+      }
+      if (slug !== undefined) {
+        const cleanSlug = normalizeSlug(slug);
+        if (cleanSlug) {
+          const taken = await db.select({ id: users.id }).from(users).where(eq(users.slug, cleanSlug));
+          if (taken.length > 0 && taken[0].id !== req.user.id) {
+            return res.status(409).json({ error: 'Este link já está em uso por outra profissional.' });
+          }
+        }
+        updates.slug = cleanSlug;
       }
       const [updated] = await db.update(users).set(updates).where(eq(users.id, id)).returning();
       if (!updated) {

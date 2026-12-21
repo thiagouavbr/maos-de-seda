@@ -5,6 +5,7 @@ export const users = pgTable('users', {
   name: text('name').notNull(),
   email: text('email').notNull().unique(),
   phone: text('phone'),
+  slug: text('slug').unique(),
   passwordHash: text('password_hash').notNull(),
   role: text('role').notNull().default('client'), // 'admin' | 'professional' | 'client'
   createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),

@@ -3,6 +3,7 @@ export interface User {
   name: string;
   email: string;
   phone: string | null;
+  slug: string | null;
   role: 'admin' | 'professional' | 'client';
   createdAt: string;
 }
@@ -134,7 +135,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  updateMe: (payload: { name?: string; phone?: string | null }) =>
+  updateMe: (payload: { name?: string; phone?: string | null; slug?: string | null }) =>
     request<{ user: User }>('/api/users/me', {
       method: 'PATCH',
       body: JSON.stringify(payload),

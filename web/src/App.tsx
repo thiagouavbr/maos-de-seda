@@ -266,6 +266,7 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
   // Profile form state
   const [profileName, setProfileName] = useState(user.name);
   const [profilePhone, setProfilePhone] = useState(user.phone || '');
+  const [profileSlug, setProfileSlug] = useState(user.slug || slugify(user.name));
   const [profileSaved, setProfileSaved] = useState(false);
   const [profileError, setProfileError] = useState<string | null>(null);
 
@@ -327,7 +328,7 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
   });
 
   const matchedPro = profsData?.professionals.find(
-    (p) => (pathSlug && slugify(p.name) === pathSlug) || (initialProQuery && String(p.id) === initialProQuery)
+    (p) => (pathSlug && (p.slug || slugify(p.name)) === pathSlug) || (initialProQuery && String(p.id) === initialProQuery)
   );
   const effectiveProId = professionalId || (matchedPro ? String(matchedPro.id) : '');
 
@@ -541,11 +542,11 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
               <div className="link-box">
                 <div>
                   <strong>Seu link direto de agendamento:</strong>{' '}
-                  <code>{`${window.location.origin}/${slugify(user.name)}`}</code>
+                  <code>{`${window.location.origin}/${user.slug || slugify(user.name)}`}</code>
                 </div>
                 <button
                   type="button"
-                  onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/${slugify(user.name)}`)}
+                  onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/${user.slug || slugify(user.name)}`)}
                 >
                   Copiar link
                 </button>
@@ -557,11 +558,11 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
                   <div key={p.id} className="link-box" style={{ marginBottom: 0 }}>
                     <div>
                       <strong>Link de {p.name}:</strong>{' '}
-                      <code>{`${window.location.origin}/${slugify(p.name)}`}</code>
+                      <code>{`${window.location.origin}/${p.slug || slugify(p.name)}`}</code>
                     </div>
                     <button
                       type="button"
-                      onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/${slugify(p.name)}`)}
+                      onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/${p.slug || slugify(p.name)}`)}
                     >
                       Copiar link
                     </button>
@@ -1095,7 +1096,7 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
               onSubmit={(e) => {
                 e.preventDefault();
                 setProfileSaved(false);
-                updateProfileMutation.mutate({ name: profileName, phone: profilePhone || null });
+                updateProfileMutation.mutate({ name: profileName, phone: profilePhone || null, slug: profileSlug || null });
               }}
             >
               <label>
@@ -1116,6 +1117,15 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
                   placeholder="(11) 99999-9999"
                   pattern="[0-9()\s\-]{10,16}"
                   title="Informe DDD + número (10 ou 11 dígitos)"
+                />
+              </label>
+              <label>
+                Seu link personalizado ({window.location.origin}/...)
+                <input
+                  type="text"
+                  value={profileSlug}
+                  onChange={(e) => setProfileSlug(slugify(e.target.value))}
+                  placeholder="ex: camila-manicure"
                 />
               </label>
               {profileError && <p className="error" role="alert">{profileError}</p>}

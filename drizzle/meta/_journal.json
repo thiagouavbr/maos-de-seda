@@ -50,6 +50,13 @@
       "when": 1797639068557,
       "tag": "0006_green_lizard",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797896366605,
+      "tag": "0007_equal_invisible_woman",
+      "breakpoints": true
     }
   ]
 }
