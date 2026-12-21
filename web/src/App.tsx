@@ -9,6 +9,16 @@ const STATUS_LABELS: Record<Appointment['status'], string> = {
   cancelled: 'Cancelado',
 };
 
+function slugify(name: string) {
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
 function formatPrice(cents: number) {
   return (cents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 }
@@ -238,9 +248,11 @@ function AuthScreen({ onSuccess }: { onSuccess: (user: User) => void }) {
 function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
   const queryClient = useQueryClient();
   const isStaff = user.role === 'admin' || user.role === 'professional';
-  const initialPro = new URLSearchParams(window.location.search).get('pro') || '';
+  const pathSlug = window.location.pathname.replace(/^\/+|\/+$/g, '');
+  const initialProQuery = new URLSearchParams(window.location.search).get('pro') || '';
+  const hasProTarget = Boolean(pathSlug || initialProQuery);
   const [tab, setTab] = useState<'agenda' | 'book' | 'products' | 'availability' | 'services' | 'profile' | 'admin'>(
-    initialPro ? 'book' : 'agenda'
+    hasProTarget ? 'book' : 'agenda'
   );
 
   // Profile form state
@@ -267,7 +279,7 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
 
   // Booking form state
   const [serviceId, setServiceId] = useState('');
-  const [professionalId, setProfessionalId] = useState(initialPro);
+  const [professionalId, setProfessionalId] = useState(initialProQuery);
   const [calendarMonth, setCalendarMonth] = useState(() => new Date().toISOString().slice(0, 7));
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedTime, setSelectedTime] = useState('');
@@ -305,6 +317,11 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
     queryFn: api.listProfessionals,
   });
 
+  const matchedPro = profsData?.professionals.find(
+    (p) => (pathSlug && slugify(p.name) === pathSlug) || (initialProQuery && String(p.id) === initialProQuery)
+  );
+  const effectiveProId = professionalId || (matchedPro ? String(matchedPro.id) : '');
+
   const { data: usersData } = useQuery({
     queryKey: ['users'],
     queryFn: api.listUsers,
@@ -318,14 +335,15 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
   });
 
   const { data: slotsData } = useQuery({
-    queryKey: ['slots', professionalId, serviceId, calendarMonth],
-    queryFn: () => api.getSlots(Number(professionalId), Number(serviceId), calendarMonth),
-    enabled: Boolean(professionalId && serviceId),
+    queryKey: ['slots', effectiveProId, serviceId, calendarMonth],
+    queryFn: () => api.getSlots(Number(effectiveProId), Number(serviceId), calendarMonth),
+    enabled: Boolean(effectiveProId && serviceId),
   });
 
   const { data: productsData } = useQuery({
-    queryKey: ['products', isStaff, initialPro],
-    queryFn: () => api.listProducts(isStaff, initialPro ? Number(initialPro) : undefined),
+    queryKey: ['products', isStaff, matchedPro?.id || initialProQuery],
+    queryFn: () =>
+      api.listProducts(isStaff, matchedPro ? matchedPro.id : initialProQuery ? Number(initialProQuery) : undefined),
   });
 
   const { data: reservationsData } = useQuery({
@@ -512,11 +530,11 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
               <div className="link-box">
                 <div>
                   <strong>Seu link direto de agendamento:</strong>{' '}
-                  <code>{`${window.location.origin}/?pro=${user.id}`}</code>
+                  <code>{`${window.location.origin}/${slugify(user.name)}`}</code>
                 </div>
                 <button
                   type="button"
-                  onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/?pro=${user.id}`)}
+                  onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/${slugify(user.name)}`)}
                 >
                   Copiar link
                 </button>
@@ -528,11 +546,11 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
                   <div key={p.id} className="link-box" style={{ marginBottom: 0 }}>
                     <div>
                       <strong>Link de {p.name}:</strong>{' '}
-                      <code>{`${window.location.origin}/?pro=${p.id}`}</code>
+                      <code>{`${window.location.origin}/${slugify(p.name)}`}</code>
                     </div>
                     <button
                       type="button"
-                      onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/?pro=${p.id}`)}
+                      onClick={() => navigator.clipboard?.writeText(`${window.location.origin}/${slugify(p.name)}`)}
                     >
                       Copiar link
                     </button>
@@ -605,7 +623,7 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
                 setBookError(null);
                 createApptMutation.mutate({
                   serviceId: Number(serviceId),
-                  professionalId: Number(professionalId),
+                  professionalId: Number(effectiveProId),
                   startsAt: `${selectedDate}T${selectedTime}:00.000Z`,
                   notes: notes || undefined,
                 });
@@ -613,10 +631,10 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
             >
               <label>
                 Manicure / Profissional
-                <select value={professionalId} onChange={(e) => setProfessionalId(e.target.value)} required>
-                  {!initialPro && <option value="">Selecione...</option>}
+                <select value={effectiveProId} onChange={(e) => setProfessionalId(e.target.value)} required>
+                  {!hasProTarget && <option value="">Selecione...</option>}
                   {profsData?.professionals
-                    .filter((p) => !initialPro || p.id === Number(initialPro))
+                    .filter((p) => !matchedPro || p.id === matchedPro.id)
                     .map((p) => (
                       <option key={p.id} value={p.id}>
                         {p.name}
@@ -639,7 +657,7 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
                 </select>
               </label>
 
-              {professionalId && serviceId && (
+              {effectiveProId && serviceId && (
                 <div>
                   <span style={{ fontSize: '0.875rem', fontWeight: 500 }}>
                     Escolha o dia (verde = horários livres, vermelho = indisponível)
