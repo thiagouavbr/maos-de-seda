@@ -9,6 +9,14 @@ const STATUS_LABELS: Record<Appointment['status'], string> = {
   cancelled: 'Cancelado',
 };
 
+function formatBrPhone(value: string) {
+  const digits = value.replace(/\D/g, '').slice(0, 11);
+  if (digits.length <= 2) return digits.length ? `(${digits}` : '';
+  if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
+  if (digits.length <= 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
+  return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7)}`;
+}
+
 function slugify(name: string) {
   return name
     .normalize('NFD')
@@ -204,7 +212,7 @@ function AuthScreen({ onSuccess }: { onSuccess: (user: User) => void }) {
                 <input
                   type="tel"
                   value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
+                  onChange={(e) => setPhone(formatBrPhone(e.target.value))}
                   placeholder="(11) 99999-9999"
                 />
               </label>
@@ -1104,8 +1112,8 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
                 <input
                   type="tel"
                   value={profilePhone}
-                  onChange={(e) => setProfilePhone(e.target.value)}
-                  placeholder="11999999999"
+                  onChange={(e) => setProfilePhone(formatBrPhone(e.target.value))}
+                  placeholder="(11) 99999-9999"
                   pattern="[0-9()\s\-]{10,16}"
                   title="Informe DDD + número (10 ou 11 dígitos)"
                 />
@@ -1152,9 +1160,9 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
               />
               <input
                 type="tel"
-                placeholder="WhatsApp / Telefone"
+                placeholder="(11) 99999-9999"
                 value={newUserPhone}
-                onChange={(e) => setNewUserPhone(e.target.value)}
+                onChange={(e) => setNewUserPhone(formatBrPhone(e.target.value))}
               />
               <input
                 type="password"
