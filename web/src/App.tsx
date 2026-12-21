@@ -503,6 +503,32 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
           <img src="/hero-banner.jpg" alt="Estúdio Mãos de Seda" />
         </div>
 
+        {user.role === 'client' && !matchedPro ? (
+          <section className="panel">
+            <h2>Escolha sua manicure</h2>
+            <p className="muted">Selecione a profissional para ver horários disponíveis e produtos:</p>
+            <div className="list">
+              {profsData?.professionals.map((p) => (
+                <article key={p.id} className="list-item">
+                  <div>
+                    <strong>{p.name}</strong>
+                    <div className="muted">/{p.slug || slugify(p.name)}</div>
+                  </div>
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => {
+                      window.location.href = `/${p.slug || slugify(p.name)}`;
+                    }}
+                  >
+                    Selecionar
+                  </button>
+                </article>
+              ))}
+            </div>
+          </section>
+        ) : (
+          <>
         <nav className="nav-tabs">
           <button type="button" className={tab === 'agenda' ? 'active' : ''} onClick={() => setTab('agenda')}>
             Agenda
@@ -1235,6 +1261,8 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
               ))}
             </div>
           </section>
+        )}
+          </>
         )}
       </main>
     </div>
