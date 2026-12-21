@@ -95,3 +95,9 @@ The app will be available at `http://localhost:3000`.
 $env:USE_PGLITE="true"; npm start
 ```
 Seeds 3 test accounts (`admin@maosdeseda.com` / `admin1234`, `camila@maosdeseda.com` / `manicure123`, `cliente@maosdeseda.com` / `cliente123`), sample services, and sample products.
+
+### Recent Additions (MVP+)
+- **Dynamic Time-Slot Calendar (`GET /api/appointments/slots`):** Monthly green/red calendar and grouped time-slot chips (Morning / Afternoon / Evening) calculated from each professional's availability rules, existing bookings, and the selected service duration.
+- **Clean Professional Booking Links (`/<professional-slug>`):** Shareable URLs per professional (e.g., `/camila-manicure`) that pre-select the professional and filter their products.
+- **Profile & Brazilian WhatsApp Validation (`PATCH /api/users/me`, `PATCH /api/users/:id`, `DELETE /api/users/:id`):** Staff can update their display name and WhatsApp (validated as 10–11 digits with DDD); admins can manage team members and roles.
+- **Service Packages & Media:** Services and products support descriptions, photo URLs (`imageUrl`), and package flags (`isPackage`).
