@@ -134,6 +134,16 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  updateMe: (payload: { name?: string; phone?: string | null }) =>
+    request<{ user: User }>('/api/users/me', {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  updateUser: (id: number, payload: { name?: string; phone?: string | null }) =>
+    request<{ user: User }>(`/api/users/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
   updateUserRole: (id: number, role: User['role']) =>
     request<{ user: User }>(`/api/users/${id}/role`, {
       method: 'PATCH',

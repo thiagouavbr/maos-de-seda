@@ -239,9 +239,14 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
   const queryClient = useQueryClient();
   const isStaff = user.role === 'admin' || user.role === 'professional';
   const initialPro = new URLSearchParams(window.location.search).get('pro') || '';
-  const [tab, setTab] = useState<'agenda' | 'book' | 'products' | 'availability' | 'services' | 'admin'>(
+  const [tab, setTab] = useState<'agenda' | 'book' | 'products' | 'availability' | 'services' | 'profile' | 'admin'>(
     initialPro ? 'book' : 'agenda'
   );
+
+  // Profile form state
+  const [profileName, setProfileName] = useState(user.name);
+  const [profilePhone, setProfilePhone] = useState(user.phone || '');
+  const [profileSaved, setProfileSaved] = useState(false);
 
   // Product form state
   const [prodName, setProdName] = useState('');
@@ -395,6 +400,24 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
     },
   });
 
+  const updateProfileMutation = useMutation({
+    mutationFn: api.updateMe,
+    onSuccess: (data) => {
+      queryClient.setQueryData(['me'], { user: data.user });
+      queryClient.invalidateQueries({ queryKey: ['professionals'] });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      setProfileSaved(true);
+    },
+  });
+
+  const updateUserPhoneMutation = useMutation({
+    mutationFn: ({ id, phone }: { id: number; phone: string }) => api.updateUser(id, { phone }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['users'] });
+      queryClient.invalidateQueries({ queryKey: ['professionals'] });
+    },
+  });
+
   const createAvailabilityMutation = useMutation({
     mutationFn: api.createAvailability,
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['availability'] }),
@@ -468,6 +491,11 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
           {isStaff && (
             <button type="button" className={tab === 'services' ? 'active' : ''} onClick={() => setTab('services')}>
               Serviços
+            </button>
+          )}
+          {isStaff && (
+            <button type="button" className={tab === 'profile' ? 'active' : ''} onClick={() => { setTab('profile'); setProfileSaved(false); }}>
+              Meu Perfil
             </button>
           )}
           {user.role === 'admin' && (
@@ -1029,6 +1057,44 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
           </section>
         )}
 
+        {tab === 'profile' && isStaff && (
+          <section className="panel">
+            <h2>Meu Perfil</h2>
+            <p className="muted">Seu WhatsApp é usado quando clientes clicam para enviar confirmação de agendamento.</p>
+            <form
+              className="form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                setProfileSaved(false);
+                updateProfileMutation.mutate({ name: profileName, phone: profilePhone || null });
+              }}
+            >
+              <label>
+                Nome de exibição
+                <input
+                  type="text"
+                  value={profileName}
+                  onChange={(e) => setProfileName(e.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                WhatsApp / Telefone (com DDD)
+                <input
+                  type="tel"
+                  value={profilePhone}
+                  onChange={(e) => setProfilePhone(e.target.value)}
+                  placeholder="11999999999"
+                />
+              </label>
+              {profileSaved && <p style={{ color: '#065f46', margin: 0 }}>Perfil atualizado com sucesso!</p>}
+              <button type="submit" className="primary" disabled={updateProfileMutation.isPending}>
+                {updateProfileMutation.isPending ? 'Salvando...' : 'Salvar Perfil'}
+              </button>
+            </form>
+          </section>
+        )}
+
         {tab === 'admin' && user.role === 'admin' && (
           <section className="panel">
             <h2>Administração de Usuários</h2>
@@ -1089,8 +1155,20 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
                 <article key={u.id} className="list-item">
                   <div>
                     <strong>{u.name}</strong> ({u.email})
+                    <div className="muted">WhatsApp: {u.phone || 'Não informado'}</div>
                   </div>
                   <div className="actions">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const nextPhone = window.prompt(`WhatsApp de ${u.name} (com DDD):`, u.phone || '');
+                        if (nextPhone !== null) {
+                          updateUserPhoneMutation.mutate({ id: u.id, phone: nextPhone });
+                        }
+                      }}
+                    >
+                      Editar WhatsApp
+                    </button>
                     <select
                       value={u.role}
                       onChange={(e) =>

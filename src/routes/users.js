@@ -77,6 +77,45 @@ export function createUsersRouter(db) {
     }
   });
 
+  router.patch('/me', requireAuth, async (req, res, next) => {
+    try {
+      const { name, phone } = req.body || {};
+      const updates = {};
+      if (typeof name === 'string' && name.trim()) updates.name = name.trim();
+      if (phone !== undefined) updates.phone = typeof phone === 'string' && phone.trim() ? phone.trim() : null;
+      if (Object.keys(updates).length === 0) {
+        return res.status(400).json({ error: 'Nothing to update' });
+      }
+      const [updated] = await db.update(users).set(updates).where(eq(users.id, req.user.id)).returning();
+      if (!updated) {
+        return res.status(404).json({ error: 'User not found' });
+      }
+      return res.status(200).json({ user: sanitizeUser(updated) });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
+  router.patch('/:id', requireRole('admin'), async (req, res, next) => {
+    try {
+      const id = Number(req.params.id);
+      if (!Number.isInteger(id) || id <= 0) {
+        return res.status(400).json({ error: 'Invalid user id' });
+      }
+      const { name, phone } = req.body || {};
+      const updates = {};
+      if (typeof name === 'string' && name.trim()) updates.name = name.trim();
+      if (phone !== undefined) updates.phone = typeof phone === 'string' && phone.trim() ? phone.trim() : null;
+      const [updated] = await db.update(users).set(updates).where(eq(users.id, id)).returning();
+      if (!updated) {
+        return res.status(404).json({ error: 'User not found' });
+      }
+      return res.status(200).json({ user: sanitizeUser(updated) });
+    } catch (err) {
+      return next(err);
+    }
+  });
+
   router.patch('/:id/role', requireRole('admin'), async (req, res, next) => {
     try {
       const id = Number(req.params.id);
