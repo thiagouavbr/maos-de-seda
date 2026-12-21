@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, Appointment, AvailabilityRule, User } from './api';
+import { api, Appointment, User } from './api';
 
 const STATUS_LABELS: Record<Appointment['status'], string> = {
   pending: 'Pendente',
@@ -33,22 +33,16 @@ function buildWhatsAppUrl(appt: Appointment, isStaff: boolean) {
   return `https://wa.me/${phone}?text=${encodeURIComponent(msg)}`;
 }
 
-function isDayAvailable(dateStr: string, dow: number, rules: AvailabilityRule[]): boolean {
-  if (rules.length === 0) return true;
-  const dateRules = rules.filter((r) => r.specificDate === dateStr);
-  const applicable =
-    dateRules.length > 0 ? dateRules : rules.filter((r) => r.dayOfWeek === dow && !r.specificDate);
-  return applicable.some((r) => r.isAvailable);
-}
-
 function MonthCalendar({
-  rules,
+  daysMap,
   selectedDate,
   onSelectDate,
+  onMonthChange,
 }: {
-  rules: AvailabilityRule[];
+  daysMap: Record<string, string[]>;
   selectedDate: string;
   onSelectDate: (dateStr: string) => void;
+  onMonthChange: (monthStr: string) => void;
 }) {
   const [cursor, setCursor] = useState(() => {
     const now = new Date();
@@ -61,24 +55,30 @@ function MonthCalendar({
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const monthLabel = cursor.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
 
+  function changeMonth(delta: number) {
+    const next = new Date(year, month + delta, 1);
+    setCursor(next);
+    onMonthChange(`${next.getFullYear()}-${String(next.getMonth() + 1).padStart(2, '0')}`);
+  }
+
   const cells: Array<{ day: number; dateStr: string; available: boolean } | null> = [];
   for (let i = 0; i < firstDow; i++) cells.push(null);
   for (let d = 1; d <= daysInMonth; d++) {
     const mm = String(month + 1).padStart(2, '0');
     const dd = String(d).padStart(2, '0');
     const dateStr = `${year}-${mm}-${dd}`;
-    const dow = new Date(year, month, d).getDay();
-    cells.push({ day: d, dateStr, available: isDayAvailable(dateStr, dow, rules) });
+    const slots = daysMap[dateStr] || [];
+    cells.push({ day: d, dateStr, available: slots.length > 0 });
   }
 
   return (
     <div className="calendar-box">
       <div className="calendar-header">
-        <button type="button" onClick={() => setCursor(new Date(year, month - 1, 1))}>
+        <button type="button" onClick={() => changeMonth(-1)}>
           ‹
         </button>
         <strong style={{ textTransform: 'capitalize' }}>{monthLabel}</strong>
-        <button type="button" onClick={() => setCursor(new Date(year, month + 1, 1))}>
+        <button type="button" onClick={() => changeMonth(1)}>
           ›
         </button>
       </div>
@@ -263,7 +263,9 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
   // Booking form state
   const [serviceId, setServiceId] = useState('');
   const [professionalId, setProfessionalId] = useState(initialPro);
-  const [startsAt, setStartsAt] = useState('');
+  const [calendarMonth, setCalendarMonth] = useState(() => new Date().toISOString().slice(0, 7));
+  const [selectedDate, setSelectedDate] = useState('');
+  const [selectedTime, setSelectedTime] = useState('');
   const [notes, setNotes] = useState('');
   const [bookError, setBookError] = useState<string | null>(null);
 
@@ -310,10 +312,10 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
     enabled: isStaff,
   });
 
-  const { data: bookAvailabilityData } = useQuery({
-    queryKey: ['availability', 'book', professionalId],
-    queryFn: () => api.listAvailability(Number(professionalId)),
-    enabled: Boolean(professionalId),
+  const { data: slotsData } = useQuery({
+    queryKey: ['slots', professionalId, serviceId, calendarMonth],
+    queryFn: () => api.getSlots(Number(professionalId), Number(serviceId), calendarMonth),
+    enabled: Boolean(professionalId && serviceId),
   });
 
   const { data: productsData } = useQuery({
@@ -332,9 +334,11 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
       queryClient.invalidateQueries({ queryKey: ['appointments'] });
       setServiceId('');
       setProfessionalId('');
-      setStartsAt('');
+      setSelectedDate('');
+      setSelectedTime('');
       setNotes('');
       setBookError(null);
+      queryClient.invalidateQueries({ queryKey: ['slots'] });
       setTab('agenda');
     },
     onError: (err: Error) => setBookError(err.message),
@@ -574,7 +578,7 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
                 createApptMutation.mutate({
                   serviceId: Number(serviceId),
                   professionalId: Number(professionalId),
-                  startsAt: new Date(startsAt).toISOString(),
+                  startsAt: `${selectedDate}T${selectedTime}:00.000Z`,
                   notes: notes || undefined,
                 });
               }}
@@ -607,31 +611,67 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
                 </select>
               </label>
 
-              {professionalId && (
+              {professionalId && serviceId && (
                 <div>
                   <span style={{ fontSize: '0.875rem', fontWeight: 500 }}>
-                    Calendário de disponibilidade (verde = disponível, vermelho = indisponível)
+                    Escolha o dia (verde = horários livres, vermelho = indisponível)
                   </span>
                   <MonthCalendar
-                    rules={bookAvailabilityData?.rules || []}
-                    selectedDate={startsAt.slice(0, 10)}
+                    daysMap={slotsData?.days || {}}
+                    selectedDate={selectedDate}
                     onSelectDate={(dateStr) => {
-                      const timePart = startsAt.slice(11, 16) || '09:00';
-                      setStartsAt(`${dateStr}T${timePart}`);
+                      setSelectedDate(dateStr);
+                      setSelectedTime('');
+                    }}
+                    onMonthChange={(m) => {
+                      setCalendarMonth(m);
+                      setSelectedDate('');
+                      setSelectedTime('');
                     }}
                   />
                 </div>
               )}
 
-              <label>
-                Data e horário
-                <input
-                  type="datetime-local"
-                  value={startsAt}
-                  onChange={(e) => setStartsAt(e.target.value)}
-                  required
-                />
-              </label>
+              {selectedDate && (() => {
+                const daySlots = slotsData?.days?.[selectedDate] || [];
+                const morning = daySlots.filter((t) => t < '12:00');
+                const afternoon = daySlots.filter((t) => t >= '12:00' && t < '18:00');
+                const evening = daySlots.filter((t) => t >= '18:00');
+                const groups = [
+                  { label: 'Manhã', items: morning },
+                  { label: 'Tarde', items: afternoon },
+                  { label: 'Noite', items: evening },
+                ].filter((g) => g.items.length > 0);
+
+                return (
+                  <div className="slots-container">
+                    <span style={{ fontSize: '0.875rem', fontWeight: 500 }}>
+                      Horários disponíveis em {selectedDate.split('-').reverse().join('/')}:
+                    </span>
+                    {groups.length === 0 ? (
+                      <p className="muted">Nenhum horário livre neste dia.</p>
+                    ) : (
+                      groups.map((g) => (
+                        <div key={g.label} className="slot-group">
+                          <div className="slot-group-label">{g.label}</div>
+                          <div className="slot-chips">
+                            {g.items.map((t) => (
+                              <button
+                                key={t}
+                                type="button"
+                                className={`slot-chip ${selectedTime === t ? 'slot-chip-active' : ''}`}
+                                onClick={() => setSelectedTime(t)}
+                              >
+                                {t}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                );
+              })()}
 
               <label>
                 Observações
@@ -645,7 +685,11 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
 
               {bookError && <p className="error" role="alert">{bookError}</p>}
 
-              <button type="submit" className="primary" disabled={createApptMutation.isPending}>
+              <button
+                type="submit"
+                className="primary"
+                disabled={createApptMutation.isPending || !selectedDate || !selectedTime}
+              >
                 {createApptMutation.isPending ? 'Agendando...' : 'Confirmar Agendamento'}
               </button>
             </form>

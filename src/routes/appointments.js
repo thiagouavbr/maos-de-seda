@@ -6,8 +6,110 @@ import { requireAuth } from '../middleware/auth.js';
 
 const VALID_STATUSES = ['pending', 'confirmed', 'completed', 'cancelled'];
 
+function timeToMinutes(hhmm) {
+  const [h, m] = hhmm.split(':').map(Number);
+  return h * 60 + m;
+}
+
+function minutesToTime(mins) {
+  const h = String(Math.floor(mins / 60)).padStart(2, '0');
+  const m = String(mins % 60).padStart(2, '0');
+  return `${h}:${m}`;
+}
+
 export function createAppointmentsRouter(db) {
   const router = Router();
+
+  router.get('/slots', requireAuth, async (req, res, next) => {
+    try {
+      const profId = Number(req.query.professionalId);
+      const svcId = Number(req.query.serviceId);
+      const month = String(req.query.month || '');
+
+      if (!Number.isInteger(profId) || profId <= 0) {
+        return res.status(400).json({ error: 'Valid professionalId is required' });
+      }
+      if (!Number.isInteger(svcId) || svcId <= 0) {
+        return res.status(400).json({ error: 'Valid serviceId is required' });
+      }
+      if (!/^\d{4}-\d{2}$/.test(month)) {
+        return res.status(400).json({ error: 'month must be YYYY-MM' });
+      }
+
+      const [service] = await db.select().from(services).where(eq(services.id, svcId));
+      if (!service || !service.active) {
+        return res.status(404).json({ error: 'Active service not found' });
+      }
+
+      const [year, mon] = month.split('-').map(Number);
+      const daysInMonth = new Date(Date.UTC(year, mon, 0)).getUTCDate();
+      const monthStart = new Date(Date.UTC(year, mon - 1, 1, 0, 0, 0));
+      const monthEnd = new Date(Date.UTC(year, mon, 1, 0, 0, 0));
+
+      const rules = await db
+        .select()
+        .from(availabilityRules)
+        .where(eq(availabilityRules.professionalId, profId));
+
+      const existing = await db
+        .select({ startsAt: appointments.startsAt, endsAt: appointments.endsAt })
+        .from(appointments)
+        .where(
+          and(
+            eq(appointments.professionalId, profId),
+            ne(appointments.status, 'cancelled'),
+            lt(appointments.startsAt, monthEnd),
+            gt(appointments.endsAt, monthStart)
+          )
+        );
+
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const duration = service.durationMinutes;
+      const days = {};
+
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dateStr = `${month}-${String(d).padStart(2, '0')}`;
+        if (dateStr < todayStr) {
+          days[dateStr] = [];
+          continue;
+        }
+
+        const dow = new Date(Date.UTC(year, mon - 1, d)).getUTCDay();
+        let windows;
+        if (rules.length === 0) {
+          windows = [{ startTime: '08:00', endTime: '20:00' }];
+        } else {
+          const dateRules = rules.filter((r) => r.specificDate === dateStr);
+          const applicable =
+            dateRules.length > 0
+              ? dateRules
+              : rules.filter((r) => r.dayOfWeek === dow && !r.specificDate);
+          windows = applicable.filter((r) => r.isAvailable);
+        }
+
+        const slots = [];
+        for (const w of windows) {
+          const winStart = timeToMinutes(w.startTime);
+          const winEnd = timeToMinutes(w.endTime);
+          for (let t = winStart; t + duration <= winEnd; t += duration) {
+            const slotStart = new Date(`${dateStr}T${minutesToTime(t)}:00.000Z`);
+            const slotEnd = new Date(slotStart.getTime() + duration * 60 * 1000);
+            const hasConflict = existing.some(
+              (a) => a.startsAt < slotEnd && a.endsAt > slotStart
+            );
+            if (!hasConflict) {
+              slots.push(minutesToTime(t));
+            }
+          }
+        }
+        days[dateStr] = [...new Set(slots)].sort();
+      }
+
+      return res.status(200).json({ days });
+    } catch (err) {
+      return next(err);
+    }
+  });
 
   router.get('/', requireAuth, async (req, res, next) => {
     try {

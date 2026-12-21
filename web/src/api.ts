@@ -145,6 +145,10 @@ export const api = {
       body: JSON.stringify({}),
     }),
   listAppointments: () => request<{ appointments: Appointment[] }>('/api/appointments'),
+  getSlots: (professionalId: number, serviceId: number, month: string) =>
+    request<{ days: Record<string, string[]> }>(
+      `/api/appointments/slots?professionalId=${professionalId}&serviceId=${serviceId}&month=${month}`
+    ),
   createAppointment: (payload: {
     serviceId: number;
     professionalId: number;

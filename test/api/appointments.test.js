@@ -123,5 +123,14 @@ describe('Phase 1: Services, Roles & Appointments API', () => {
     assert.equal(confirmRes.status, 200);
     const confirmedBody = await confirmRes.json();
     assert.equal(confirmedBody.appointment.status, 'confirmed');
+
+    const slotsRes = await fetch(
+      `${baseUrl}/api/appointments/slots?professionalId=${prof.user.id}&serviceId=${service.id}&month=2026-12`,
+      { headers: { Cookie: client.cookie } }
+    );
+    assert.equal(slotsRes.status, 200);
+    const slotsBody = await slotsRes.json();
+    assert.ok(Array.isArray(slotsBody.days['2026-12-22']));
+    assert.ok(slotsBody.days['2026-12-22'].includes('09:00'));
   });
 });
