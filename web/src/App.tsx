@@ -259,6 +259,7 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
   const [profileName, setProfileName] = useState(user.name);
   const [profilePhone, setProfilePhone] = useState(user.phone || '');
   const [profileSaved, setProfileSaved] = useState(false);
+  const [profileError, setProfileError] = useState<string | null>(null);
 
   // Product form state
   const [prodName, setProdName] = useState('');
@@ -424,8 +425,10 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
       queryClient.setQueryData(['me'], { user: data.user });
       queryClient.invalidateQueries({ queryKey: ['professionals'] });
       queryClient.invalidateQueries({ queryKey: ['users'] });
+      setProfileError(null);
       setProfileSaved(true);
     },
+    onError: (err: Error) => setProfileError(err.message),
   });
 
   const updateUserPhoneMutation = useMutation({
@@ -1103,8 +1106,11 @@ function Dashboard({ user, onLogout }: { user: User; onLogout: () => void }) {
                   value={profilePhone}
                   onChange={(e) => setProfilePhone(e.target.value)}
                   placeholder="11999999999"
+                  pattern="[0-9()\s\-]{10,16}"
+                  title="Informe DDD + número (10 ou 11 dígitos)"
                 />
               </label>
+              {profileError && <p className="error" role="alert">{profileError}</p>}
               {profileSaved && <p style={{ color: '#065f46', margin: 0 }}>Perfil atualizado com sucesso!</p>}
               <button type="submit" className="primary" disabled={updateProfileMutation.isPending}>
                 {updateProfileMutation.isPending ? 'Salvando...' : 'Salvar Perfil'}

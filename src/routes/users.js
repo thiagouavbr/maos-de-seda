@@ -15,6 +15,17 @@ function sanitizeUser(user) {
   };
 }
 
+function validateBrPhone(phone) {
+  if (phone === undefined || phone === null || String(phone).trim() === '') {
+    return { valid: true, value: null };
+  }
+  const digits = String(phone).replace(/\D/g, '');
+  if (digits.length < 10 || digits.length > 11) {
+    return { valid: false, error: 'WhatsApp inválido. Informe DDD + número (10 ou 11 dígitos).' };
+  }
+  return { valid: true, value: digits };
+}
+
 export function createUsersRouter(db) {
   const router = Router();
 
@@ -82,7 +93,11 @@ export function createUsersRouter(db) {
       const { name, phone } = req.body || {};
       const updates = {};
       if (typeof name === 'string' && name.trim()) updates.name = name.trim();
-      if (phone !== undefined) updates.phone = typeof phone === 'string' && phone.trim() ? phone.trim() : null;
+      if (phone !== undefined) {
+        const checked = validateBrPhone(phone);
+        if (!checked.valid) return res.status(400).json({ error: checked.error });
+        updates.phone = checked.value;
+      }
       if (Object.keys(updates).length === 0) {
         return res.status(400).json({ error: 'Nothing to update' });
       }
@@ -105,7 +120,11 @@ export function createUsersRouter(db) {
       const { name, phone } = req.body || {};
       const updates = {};
       if (typeof name === 'string' && name.trim()) updates.name = name.trim();
-      if (phone !== undefined) updates.phone = typeof phone === 'string' && phone.trim() ? phone.trim() : null;
+      if (phone !== undefined) {
+        const checked = validateBrPhone(phone);
+        if (!checked.valid) return res.status(400).json({ error: checked.error });
+        updates.phone = checked.value;
+      }
       const [updated] = await db.update(users).set(updates).where(eq(users.id, id)).returning();
       if (!updated) {
         return res.status(404).json({ error: 'User not found' });
